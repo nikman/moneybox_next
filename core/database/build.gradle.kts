@@ -13,6 +13,11 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    // Включение экспорта схем Room для генерации JSON-файлов версий БД
+    ksp {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -37,7 +37,7 @@ import com.niku.moneybox.core.database.model.WalletEntity
         TransactionTagCrossRef::class
     ],
     version = 6,
-    exportSchema = false
+    exportSchema = true
 )
 @TypeConverters(RoomConverters::class)
 abstract class AppDatabase : RoomDatabase() {

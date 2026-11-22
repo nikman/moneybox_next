@@ -39,6 +39,7 @@ import com.niku.currencies.ui.CurrenciesScreen
 import com.niku.currencies.ui.CurrenciesViewModel
 import com.niku.currencies.ui.CurrenciesViewModelFactory
 import com.niku.moneybox.core.database.AppDatabase
+import com.niku.moneybox.core.database.DatabaseMigrations
 import com.niku.moneybox.ui.theme.MoneyboxTheme
 import com.niku.network.RetrofitClient
 import com.niku.preferences.AppPreferences
@@ -78,15 +79,24 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // 1. Инициализация базы данных Room
-        val database = Room.databaseBuilder(
+        // 1. Инициализация базы данных Room с безопасными миграциями
+        val databaseBuilder = Room.databaseBuilder(
             applicationContext,
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
             .addCallback(AppDatabase.PREPOPULATE_CALLBACK)
-            .fallbackToDestructiveMigration(true)
-            .build()
+            .addMigrations(*DatabaseMigrations.ALL_MIGRATIONS)
+
+        // Проверка, является ли приложение отладочным (Debug)
+        val isDebug = (applicationContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+        // Разрушающая миграция только для отладочных сборок (DEBUG)
+        if (isDebug) {
+            databaseBuilder.fallbackToDestructiveMigration(true)
+        }
+
+        val database = databaseBuilder.build()
 
         // 2. Хранилище настроек приложения из :core:preferences
         val appPreferences = AppPreferences.getInstance(applicationContext)
