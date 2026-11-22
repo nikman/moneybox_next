@@ -61,13 +61,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,13 +117,28 @@ fun WalletsScreen(
     var pendingCopyTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val historyListState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
     var isHistoryExpanded by rememberSaveable { mutableStateOf(true) }
+    var pendingScrollToTop by remember { mutableStateOf(false) }
+    var previousTopTxId by remember { mutableStateOf<Long?>(null) }
+    var previousTxCount by remember { mutableStateOf(0) }
 
-    val scrollToTopOfHistory: () -> Unit = {
-        isHistoryExpanded = true
-        coroutineScope.launch {
-            historyListState.animateScrollToItem(0)
+    val requestScrollToTop: () -> Unit = {
+        previousTopTxId = uiState.transactions.firstOrNull()?.id
+        previousTxCount = uiState.transactions.size
+        pendingScrollToTop = true
+    }
+
+    // Автопрокрутка к началу списка историй ПОСЛЕ фактического поступления новой транзакции в StateFlow
+    LaunchedEffect(uiState.transactions) {
+        if (pendingScrollToTop) {
+            val currentTopId = uiState.transactions.firstOrNull()?.id
+            val currentCount = uiState.transactions.size
+            if (currentTopId != previousTopTxId || currentCount > previousTxCount) {
+                isHistoryExpanded = true
+                delay(50)
+                historyListState.animateScrollToItem(0)
+                pendingScrollToTop = false
+            }
         }
     }
 
@@ -551,8 +567,8 @@ fun WalletsScreen(
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, isNew ->
                 if (isNew) {
+                    requestScrollToTop()
                     viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
-                    scrollToTopOfHistory()
                 } else {
                     val newTx = oldTx.copy(
                         amount = amount,
@@ -587,8 +603,8 @@ fun WalletsScreen(
                 viewModel.createTag(tagName, callback)
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
+                requestScrollToTop()
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
-                scrollToTopOfHistory()
                 pendingCopyTransaction = null
             }
         )
@@ -643,8 +659,8 @@ fun WalletsScreen(
                 viewModel.createTag(tagName, callback)
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
+                requestScrollToTop()
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
-                scrollToTopOfHistory()
                 showAddTransactionDialog = false
             }
         )
@@ -655,8 +671,8 @@ fun WalletsScreen(
             wallets = uiState.wallets,
             onDismiss = { showTransferDialog = false },
             onConfirm = { fromId, toId, amount, comment, date ->
+                requestScrollToTop()
                 viewModel.transferBetweenWallets(fromId, toId, amount, comment, date)
-                scrollToTopOfHistory()
                 showTransferDialog = false
             }
         )

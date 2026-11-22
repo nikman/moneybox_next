@@ -59,10 +59,10 @@ import com.niku.preferences.CurrencyFormatter
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.rememberCoroutineScope
 import com.niku.wallets.ui.dialogs.AddTransactionDialog
 import com.niku.wallets.ui.dialogs.AddWalletDialog
 import com.niku.wallets.ui.dialogs.TransferDialog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -114,13 +114,9 @@ fun WalletDetailsScreen(
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val walletTxListState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
-
-    val scrollToTopOfWalletHistory: () -> Unit = {
-        coroutineScope.launch {
-            walletTxListState.animateScrollToItem(0)
-        }
-    }
+    var pendingScrollToTop by remember { mutableStateOf(false) }
+    var previousTopTxId by remember { mutableStateOf<Long?>(null) }
+    var previousTxCount by remember { mutableStateOf(0) }
 
     val categoryMap = remember(uiState.categories) {
         uiState.categories.associateBy { it.id }
@@ -134,6 +130,25 @@ fun WalletDetailsScreen(
         uiState.transactions
             .filter { it.fromWalletId == walletId || it.toWalletId == walletId }
             .take(20)
+    }
+
+    val requestScrollToTop: () -> Unit = {
+        previousTopTxId = walletTransactions.firstOrNull()?.id
+        previousTxCount = walletTransactions.size
+        pendingScrollToTop = true
+    }
+
+    // Автопрокрутка к началу списка операций кошелька ПОСЛЕ того, как новая транзакция действительно появилась
+    LaunchedEffect(walletTransactions) {
+        if (pendingScrollToTop) {
+            val currentTopId = walletTransactions.firstOrNull()?.id
+            val currentCount = walletTransactions.size
+            if (currentTopId != previousTopTxId || currentCount > previousTxCount) {
+                delay(50)
+                walletTxListState.animateScrollToItem(0)
+                pendingScrollToTop = false
+            }
+        }
     }
 
     Scaffold(
@@ -348,8 +363,8 @@ fun WalletDetailsScreen(
                 viewModel.createTag(tagName, callback)
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
+                requestScrollToTop()
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
-                scrollToTopOfWalletHistory()
                 showAddTransactionDialog = false
             }
         )
@@ -362,8 +377,8 @@ fun WalletDetailsScreen(
             initialFromWalletId = wallet.id,
             onDismiss = { showTransferDialog = false },
             onConfirm = { fromId, toId, amount, comment, date ->
+                requestScrollToTop()
                 viewModel.transferBetweenWallets(fromId, toId, amount, comment, date)
-                scrollToTopOfWalletHistory()
                 showTransferDialog = false
             }
         )
@@ -387,8 +402,8 @@ fun WalletDetailsScreen(
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, isNew ->
                 if (isNew) {
+                    requestScrollToTop()
                     viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
-                    scrollToTopOfWalletHistory()
                 } else {
                     val newTx = oldTx.copy(
                         amount = amount,
@@ -423,8 +438,8 @@ fun WalletDetailsScreen(
                 viewModel.createTag(tagName, callback)
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
+                requestScrollToTop()
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
-                scrollToTopOfWalletHistory()
                 pendingCopyTransaction = null
             }
         )
