@@ -101,7 +101,6 @@ fun WalletsScreen(
     viewModel: WalletsViewModel,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
     var showAddWalletDialog by remember { mutableStateOf(false) }
@@ -175,38 +174,6 @@ fun WalletsScreen(
         }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        uri?.let { fileUri ->
-            viewModel.exportBackup(context, fileUri) { _, message ->
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
-    var showImportConfirmDialog by remember { mutableStateOf(false) }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { fileUri ->
-            pendingImportUri = fileUri
-            showImportConfirmDialog = true
-        }
-    }
-
-    val csvImportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { fileUri ->
-            viewModel.importCsv(context, fileUri) { _, message ->
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -214,27 +181,6 @@ fun WalletsScreen(
                 actions = {
                     IconButton(onClick = { showCategoriesScreen = true }) {
                         Icon(imageVector = Icons.Default.List, contentDescription = "Категории")
-                    }
-                    IconButton(
-                        onClick = {
-                            csvImportLauncher.launch(arrayOf("*/*", "text/csv"))
-                        }
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "Импорт CSV")
-                    }
-                    IconButton(
-                        onClick = {
-                            exportLauncher.launch("moneybox_backup_${System.currentTimeMillis()}.json")
-                        }
-                    ) {
-                        Icon(imageVector = Icons.Default.Share, contentDescription = "Экспорт бэкапа")
-                    }
-                    IconButton(
-                        onClick = {
-                            importLauncher.launch(arrayOf("application/json", "*/*"))
-                        }
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = "Импорт бэкапа")
                     }
                 }
             )
@@ -610,33 +556,6 @@ fun WalletsScreen(
         )
     }
 
-    if (showImportConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showImportConfirmDialog = false },
-            title = { Text("Восстановление данных") },
-            text = { Text("Внимание! Текущие данные кошельков и операций будут заменены данными из импортируемого бэкапа. Продолжить?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showImportConfirmDialog = false
-                        pendingImportUri?.let { fileUri ->
-                            viewModel.importBackup(context, fileUri) { _, message ->
-                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                ) {
-                    Text("Импортировать", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showImportConfirmDialog = false }) {
-                    Text("Отмена")
-                }
-            }
-        )
-    }
-
     if (showAddWalletDialog) {
         AddWalletDialog(
             defaultCurrency = uiState.defaultCurrency,
@@ -865,14 +784,36 @@ fun TransactionItem(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            category?.let { cat ->
+            // Выравнивание левого края: цветной кружок категории, либо иконка перевода, либо нейтральный маркер
+            if (category != null) {
                 Surface(
                     modifier = Modifier.size(16.dp),
                     shape = CircleShape,
-                    color = parseColorHex(cat.color)
+                    color = parseColorHex(category.color)
                 ) {}
-                Spacer(modifier = Modifier.width(12.dp))
+            } else if (transaction.type == TransactionType.TRANSFER) {
+                Surface(
+                    modifier = Modifier.size(16.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = "Перевод",
+                            modifier = Modifier.size(10.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.size(16.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {}
             }
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
