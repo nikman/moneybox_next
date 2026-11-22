@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -96,11 +97,13 @@ fun AddTransactionDialog(
         categoryId: Long?,
         comment: String?,
         date: Long,
-        selectedTagIds: List<Long>
+        selectedTagIds: List<Long>,
+        isNew: Boolean
     ) -> Unit
 ) {
     // Определяем режим и начальные значения с приоритетом initialTransaction
     val resolvedIsEditing = isEditing || initialTransaction != null
+    var isDuplicating by remember { mutableStateOf(false) }
     val resolvedType = initialTransaction?.type ?: initialType
     val resolvedAmount = initialTransaction?.amount?.toString() ?: initialAmount?.toString() ?: ""
     val resolvedComment = initialTransaction?.comment ?: initialComment ?: ""
@@ -192,21 +195,47 @@ fun AddTransactionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                text = if (resolvedIsEditing) {
-                    when (selectedType) {
-                        TransactionType.TRANSFER -> "Редактировать перевод"
-                        TransactionType.INCOME -> "Редактировать доход"
-                        TransactionType.EXPENSE -> "Редактировать расход"
-                    }
-                } else {
-                    when (selectedType) {
-                        TransactionType.TRANSFER -> "Новый перевод"
-                        TransactionType.INCOME -> "Новый доход"
-                        TransactionType.EXPENSE -> "Новый расход"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = when {
+                        isDuplicating -> when (selectedType) {
+                            TransactionType.TRANSFER -> "Копирование перевода"
+                            TransactionType.INCOME -> "Копирование дохода"
+                            TransactionType.EXPENSE -> "Копирование расхода"
+                        }
+                        resolvedIsEditing -> when (selectedType) {
+                            TransactionType.TRANSFER -> "Редактировать перевод"
+                            TransactionType.INCOME -> "Редактировать доход"
+                            TransactionType.EXPENSE -> "Редактировать расход"
+                        }
+                        else -> when (selectedType) {
+                            TransactionType.TRANSFER -> "Новый перевод"
+                            TransactionType.INCOME -> "Новый доход"
+                            TransactionType.EXPENSE -> "Новый расход"
+                        }
+                    },
+                    style = MaterialTheme.typography.titleLarge
+                )
+
+                if ((isEditing || initialTransaction != null) && !isDuplicating) {
+                    IconButton(
+                        onClick = {
+                            isDuplicating = true
+                            selectedDateMillis = System.currentTimeMillis()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Копировать операцию",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
-            )
+            }
         },
         text = {
             Column(
@@ -543,6 +572,7 @@ fun AddTransactionDialog(
                 enabled = isFormValid,
                 onClick = {
                     val amount = amountText.toDoubleOrNull() ?: return@TextButton
+                    val isNew = !resolvedIsEditing || isDuplicating
                     when (selectedType) {
                         TransactionType.EXPENSE -> {
                             val wallet = selectedFromWallet ?: return@TextButton
@@ -554,7 +584,8 @@ fun AddTransactionDialog(
                                 selectedCategory?.id,
                                 comment.ifBlank { null },
                                 selectedDateMillis,
-                                selectedTagIds.toList()
+                                selectedTagIds.toList(),
+                                isNew
                             )
                         }
                         TransactionType.INCOME -> {
@@ -567,7 +598,8 @@ fun AddTransactionDialog(
                                 selectedCategory?.id,
                                 comment.ifBlank { null },
                                 selectedDateMillis,
-                                selectedTagIds.toList()
+                                selectedTagIds.toList(),
+                                isNew
                             )
                         }
                         TransactionType.TRANSFER -> {
@@ -582,13 +614,14 @@ fun AddTransactionDialog(
                                 null,
                                 comment.ifBlank { null },
                                 selectedDateMillis,
-                                selectedTagIds.toList()
+                                selectedTagIds.toList(),
+                                isNew
                             )
                         }
                     }
                 }
             ) {
-                Text(if (resolvedIsEditing) "Сохранить" else "Создать")
+                Text(if (resolvedIsEditing && !isDuplicating) "Сохранить" else "Создать")
             }
         },
         dismissButton = {

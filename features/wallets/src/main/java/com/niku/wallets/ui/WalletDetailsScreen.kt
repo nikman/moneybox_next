@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
@@ -103,6 +104,7 @@ fun WalletDetailsScreen(
     var showEditWalletDialog by remember { mutableStateOf(false) }
     var showAddTransactionDialog by remember { mutableStateOf(false) }
     var pendingEditTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var pendingCopyTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val categoryMap = remember(uiState.categories) {
@@ -263,6 +265,9 @@ fun WalletDetailsScreen(
                                     currentWalletId = wallet.id,
                                     onClick = {
                                         pendingEditTransaction = transaction
+                                    },
+                                    onCopy = {
+                                        pendingCopyTransaction = transaction
                                     }
                                 )
                             }
@@ -311,7 +316,7 @@ fun WalletDetailsScreen(
             onCreateNewTag = { tagName, callback ->
                 viewModel.createTag(tagName, callback)
             },
-            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds ->
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
                 showAddTransactionDialog = false
             }
@@ -334,18 +339,45 @@ fun WalletDetailsScreen(
             onCreateNewTag = { tagName, callback ->
                 viewModel.createTag(tagName, callback)
             },
-            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds ->
-                val newTx = oldTx.copy(
-                    amount = amount,
-                    type = type,
-                    fromWalletId = fromWalletId,
-                    toWalletId = toWalletId,
-                    categoryId = categoryId,
-                    comment = comment,
-                    date = date
-                )
-                viewModel.updateTransaction(oldTx, newTx, tagIds)
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, isNew ->
+                if (isNew) {
+                    viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                } else {
+                    val newTx = oldTx.copy(
+                        amount = amount,
+                        type = type,
+                        fromWalletId = fromWalletId,
+                        toWalletId = toWalletId,
+                        categoryId = categoryId,
+                        comment = comment,
+                        date = date
+                    )
+                    viewModel.updateTransaction(oldTx, newTx, tagIds)
+                }
                 pendingEditTransaction = null
+            }
+        )
+    }
+
+    if (pendingCopyTransaction != null) {
+        val copyTx = pendingCopyTransaction!!
+        val currentTxTags = txWithTagsMap[copyTx.id]?.tags?.map { it.id } ?: emptyList()
+
+        AddTransactionDialog(
+            wallets = uiState.wallets,
+            categories = uiState.categories,
+            allTags = uiState.tags,
+            initialTransaction = copyTx,
+            initialSelectedTagIds = currentTxTags,
+            isEditing = false,
+            initialDate = System.currentTimeMillis(),
+            onDismiss = { pendingCopyTransaction = null },
+            onCreateNewTag = { tagName, callback ->
+                viewModel.createTag(tagName, callback)
+            },
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
+                viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                pendingCopyTransaction = null
             }
         )
     }

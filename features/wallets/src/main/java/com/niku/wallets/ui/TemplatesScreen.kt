@@ -148,7 +148,7 @@ fun TemplatesScreen(
             onCreateNewTag = { tagName, callback ->
                 viewModel.createTag(tagName, callback)
             },
-            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, selectedTagIds ->
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, selectedTagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, selectedTagIds)
                 pendingQuickTransactionTemplate = null
             }

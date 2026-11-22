@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
@@ -100,6 +101,7 @@ fun WalletsScreen(
 
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingEditTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var pendingCopyTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val categoryMap = remember(uiState.categories) {
         uiState.categories.associateBy { it.id }
@@ -373,6 +375,9 @@ fun WalletsScreen(
                                     walletCurrency = walletCurrency,
                                     onClick = {
                                         pendingEditTransaction = transaction
+                                    },
+                                    onCopy = {
+                                        pendingCopyTransaction = transaction
                                     }
                                 )
                             }
@@ -452,18 +457,45 @@ fun WalletsScreen(
             onCreateNewTag = { tagName, callback ->
                 viewModel.createTag(tagName, callback)
             },
-            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds ->
-                val newTx = oldTx.copy(
-                    amount = amount,
-                    type = type,
-                    fromWalletId = fromWalletId,
-                    toWalletId = toWalletId,
-                    categoryId = categoryId,
-                    comment = comment,
-                    date = date
-                )
-                viewModel.updateTransaction(oldTx, newTx, tagIds)
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, isNew ->
+                if (isNew) {
+                    viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                } else {
+                    val newTx = oldTx.copy(
+                        amount = amount,
+                        type = type,
+                        fromWalletId = fromWalletId,
+                        toWalletId = toWalletId,
+                        categoryId = categoryId,
+                        comment = comment,
+                        date = date
+                    )
+                    viewModel.updateTransaction(oldTx, newTx, tagIds)
+                }
                 pendingEditTransaction = null
+            }
+        )
+    }
+
+    if (pendingCopyTransaction != null) {
+        val copyTx = pendingCopyTransaction!!
+        val currentTxTags = txWithTagsMap[copyTx.id]?.tags?.map { it.id } ?: emptyList()
+
+        AddTransactionDialog(
+            wallets = uiState.wallets,
+            categories = uiState.categories,
+            allTags = uiState.tags,
+            initialTransaction = copyTx,
+            initialSelectedTagIds = currentTxTags,
+            isEditing = false,
+            initialDate = System.currentTimeMillis(),
+            onDismiss = { pendingCopyTransaction = null },
+            onCreateNewTag = { tagName, callback ->
+                viewModel.createTag(tagName, callback)
+            },
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
+                viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                pendingCopyTransaction = null
             }
         )
     }
@@ -516,7 +548,7 @@ fun WalletsScreen(
             onCreateNewTag = { tagName, callback ->
                 viewModel.createTag(tagName, callback)
             },
-            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds ->
+            onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
                 showAddTransactionDialog = false
             }
@@ -687,6 +719,7 @@ fun TransactionItem(
     walletCurrency: String,
     currentWalletId: Long? = null,
     onClick: () -> Unit = {},
+    onCopy: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val (typeText, color, sign) = when (transaction.type) {
@@ -763,11 +796,27 @@ fun TransactionItem(
                     }
                 }
             }
-            Text(
-                text = "$sign${String.format(Locale.getDefault(), "%,.2f %s", transaction.amount, currencySymbol)}",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = color
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "$sign${String.format(Locale.getDefault(), "%,.2f %s", transaction.amount, currencySymbol)}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = color
+                )
+                if (onCopy != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    IconButton(
+                        onClick = onCopy,
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Копировать",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            }
         }
     }
 }
