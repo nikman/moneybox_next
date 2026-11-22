@@ -465,7 +465,7 @@ fun MonthlyBalanceCanvasChart(
             }
         }
 
-        // Подписи месяцев снизу с учетом отступа оси Y
+        // Подписи месяцев снизу с учетом отступа оси Y (вывод через один, с обязательной подписью последнего месяца)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -473,9 +473,13 @@ fun MonthlyBalanceCanvasChart(
                 .align(Alignment.BottomCenter),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            points.forEach { pt ->
+            val lastIndex = points.size - 1
+            val targetParity = if (lastIndex >= 0) lastIndex % 2 else 0
+
+            points.forEachIndexed { index, pt ->
+                val isVisible = (index % 2 == targetParity)
                 Text(
-                    text = pt.monthLabel,
+                    text = if (isVisible) pt.monthLabel else "",
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 9.sp,
                     color = if (selectedPoint == pt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
