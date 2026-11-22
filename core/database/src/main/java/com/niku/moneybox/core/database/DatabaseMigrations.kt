@@ -5,7 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Реестр безопасных миграций базы данных Room.
- * Содержит все миграции от версии 1 до версии 6.
+ * Содержит все миграции от версии 1 до версии 7.
  */
 object DatabaseMigrations {
 
@@ -50,6 +50,15 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Создание связующей таблицы многие-ко-многим для шаблонов и тегов
+            db.execSQL("CREATE TABLE IF NOT EXISTS template_tag_cross_ref (templateId INTEGER NOT NULL, tagId INTEGER NOT NULL, PRIMARY KEY(templateId, tagId), FOREIGN KEY(templateId) REFERENCES payment_templates(id) ON DELETE CASCADE, FOREIGN KEY(tagId) REFERENCES tags(id) ON DELETE CASCADE)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_template_tag_cross_ref_templateId ON template_tag_cross_ref(templateId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_template_tag_cross_ref_tagId ON template_tag_cross_ref(tagId)")
+        }
+    }
+
     /**
      * Массив всех миграций для передачи в Room builder.
      */
@@ -59,5 +68,6 @@ object DatabaseMigrations {
         MIGRATION_3_4,
         MIGRATION_4_5,
         MIGRATION_5_6,
+        MIGRATION_6_7,
     )
 }

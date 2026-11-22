@@ -15,6 +15,7 @@ import com.niku.moneybox.core.database.model.CategoryEntity
 import com.niku.moneybox.core.database.model.CategoryType
 import com.niku.moneybox.core.database.model.PaymentTemplateEntity
 import com.niku.moneybox.core.database.model.TagEntity
+import com.niku.moneybox.core.database.model.TemplateWithTags
 import com.niku.moneybox.core.database.model.TransactionEntity
 import com.niku.moneybox.core.database.model.TransactionType
 import com.niku.moneybox.core.database.model.TransactionWithTags
@@ -37,6 +38,7 @@ data class WalletsUiState(
     val transactionsWithTags: List<TransactionWithTags> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
     val templates: List<PaymentTemplateEntity> = emptyList(),
+    val templatesWithTags: List<TemplateWithTags> = emptyList(),
     val tags: List<TagEntity> = emptyList(),
     val defaultCurrency: String = "RUB",
     val cachedRates: Map<String, Double> = emptyMap(),
@@ -62,7 +64,7 @@ class WalletsViewModel(
     private val walletsFlow = walletDao.getWalletsFlow()
     private val transactionsWithTagsFlow = transactionDao.getTransactionsWithTagsFlow()
     private val categoriesFlow = categoryDao.getCategoriesFlow()
-    private val templatesFlow = templateDao.getTemplatesFlow()
+    private val templatesFlow = templateDao.getTemplatesWithTagsFlow()
     private val tagsFlow = transactionDao.getTagsFlow()
 
     /**
@@ -81,12 +83,13 @@ class WalletsViewModel(
         val wallets = flows[0] as List<WalletEntity>
         val txsWithTags = flows[1] as List<TransactionWithTags>
         val categories = flows[2] as List<CategoryEntity>
-        val templates = flows[3] as List<PaymentTemplateEntity>
+        val templatesWithTags = flows[3] as List<TemplateWithTags>
         val tags = flows[4] as List<TagEntity>
         val defaultCurrency = flows[5] as String
         val rates = flows[6] as Map<String, Double>
 
         val transactions = txsWithTags.map { it.transaction }
+        val templates = templatesWithTags.map { it.template }
 
         // Исключаем кошельки с флагом excludeFromBalance из общего итогового баланса
         val total = wallets
@@ -101,6 +104,7 @@ class WalletsViewModel(
             transactionsWithTags = txsWithTags,
             categories = categories,
             templates = templates,
+            templatesWithTags = templatesWithTags,
             tags = tags,
             defaultCurrency = defaultCurrency,
             cachedRates = rates,
@@ -129,7 +133,8 @@ class WalletsViewModel(
         type: TransactionType,
         walletId: Long,
         categoryId: Long?,
-        amount: Double
+        amount: Double,
+        tagIds: List<Long>
     ) {
         viewModelScope.launch {
             runCatching {
@@ -140,15 +145,18 @@ class WalletsViewModel(
                     amount = amount,
                     type = type
                 )
-                templateDao.insertTemplate(template)
+                templateDao.insertTemplateWithTags(template, tagIds)
             }
         }
     }
 
-    fun updateTemplate(template: PaymentTemplateEntity) {
+    fun updateTemplate(
+        template: PaymentTemplateEntity,
+        tagIds: List<Long>
+    ) {
         viewModelScope.launch {
             runCatching {
-                templateDao.updateTemplate(template)
+                templateDao.updateTemplateWithTags(template, tagIds)
             }
         }
     }

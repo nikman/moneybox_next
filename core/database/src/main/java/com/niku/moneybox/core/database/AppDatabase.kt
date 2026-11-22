@@ -12,20 +12,22 @@ import com.niku.moneybox.core.database.dao.WalletDao
 import com.niku.moneybox.core.database.model.CategoryEntity
 import com.niku.moneybox.core.database.model.PaymentTemplateEntity
 import com.niku.moneybox.core.database.model.TagEntity
+import com.niku.moneybox.core.database.model.TemplateTagCrossRef
 import com.niku.moneybox.core.database.model.TransactionEntity
 import com.niku.moneybox.core.database.model.TransactionTagCrossRef
 import com.niku.moneybox.core.database.model.WalletEntity
 
 /**
- * Главный класс базы данных Room модуля :core:database (Версия 6).
+ * Главный класс базы данных Room модуля :core:database (Версия 7).
  *
  * Регистрирует сущности:
- * - [WalletEntity] (версия 6: поле sortOrder)
+ * - [WalletEntity]
  * - [TransactionEntity]
  * - [CategoryEntity]
  * - [PaymentTemplateEntity]
  * - [TagEntity]
  * - [TransactionTagCrossRef]
+ * - [TemplateTagCrossRef] (версия 7: теги для шаблонов)
  */
 @Database(
     entities = [
@@ -34,9 +36,10 @@ import com.niku.moneybox.core.database.model.WalletEntity
         CategoryEntity::class,
         PaymentTemplateEntity::class,
         TagEntity::class,
-        TransactionTagCrossRef::class
+        TransactionTagCrossRef::class,
+        TemplateTagCrossRef::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(RoomConverters::class)

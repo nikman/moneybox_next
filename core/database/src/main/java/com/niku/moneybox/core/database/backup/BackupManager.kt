@@ -35,7 +35,8 @@ class BackupManager(
                 categories = categoryDao.getAllCategories(),
                 templates = templateDao.getAllTemplates(),
                 tags = transactionDao.getAllTags(),
-                transactionTagCrossRefs = transactionDao.getAllTransactionTagCrossRefs()
+                transactionTagCrossRefs = transactionDao.getAllTransactionTagCrossRefs(),
+                templateTagCrossRefs = templateDao.getAllTemplateTagCrossRefs()
             )
 
             val jsonString = gson.toJson(backupData)
@@ -65,6 +66,7 @@ class BackupManager(
 
             // Атомарная очистка и перезапись таблиц
             database.withTransaction {
+                templateDao.deleteAllTemplateTagCrossRefs()
                 transactionDao.deleteAllTransactionTagCrossRefs()
                 transactionDao.deleteAllTags()
                 transactionDao.deleteAllTransactions()
@@ -89,6 +91,9 @@ class BackupManager(
                 }
                 if (backupData.templates.isNotEmpty()) {
                     templateDao.insertTemplates(backupData.templates)
+                }
+                if (backupData.templateTagCrossRefs.isNotEmpty()) {
+                    templateDao.insertTemplateTagCrossRefs(backupData.templateTagCrossRefs)
                 }
             }
         }

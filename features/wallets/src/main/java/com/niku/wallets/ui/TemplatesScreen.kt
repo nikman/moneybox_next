@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.niku.moneybox.core.database.model.CategoryEntity
 import com.niku.moneybox.core.database.model.PaymentTemplateEntity
+import com.niku.moneybox.core.database.model.TagEntity
 import com.niku.moneybox.core.database.model.TransactionType
 import com.niku.moneybox.core.database.model.WalletEntity
 import com.niku.wallets.ui.dialogs.AddTemplateDialog
@@ -51,7 +54,7 @@ import com.niku.wallets.ui.dialogs.parseColorHex
 import java.util.Locale
 
 /**
- * Экран управления шаблонами платежей и быстрыми траншами.
+ * Экран управления шаблонами платежей и быстрыми траншами с поддержкой тегов.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +70,7 @@ fun TemplatesScreen(
 
     val walletMap = remember(uiState.wallets) { uiState.wallets.associateBy { it.id } }
     val categoryMap = remember(uiState.categories) { uiState.categories.associateBy { it.id } }
+    val templateWithTagsMap = remember(uiState.templatesWithTags) { uiState.templatesWithTags.associateBy { it.template.id } }
 
     Scaffold(
         topBar = {
@@ -113,11 +117,14 @@ fun TemplatesScreen(
                     items(uiState.templates, key = { it.id }) { template ->
                         val wallet = walletMap[template.walletId]
                         val category = template.categoryId?.let { categoryMap[it] }
+                        val tmplWithTags = templateWithTagsMap[template.id]
+                        val tags = tmplWithTags?.tags ?: emptyList()
 
                         TemplateCardItem(
                             template = template,
                             walletName = wallet?.name ?: "Кошелек #${template.walletId}",
                             category = category,
+                            tags = tags,
                             onClick = {
                                 pendingEditTemplate = template
                             },
@@ -131,9 +138,12 @@ fun TemplatesScreen(
         }
     }
 
-    // Диалог проведения быстрой операции из шаблона (нажатие на "+")
+    // Диалог проведения быстрой операции из шаблона (с автоматическим переносом тегов)
     if (pendingQuickTransactionTemplate != null) {
         val tmpl = pendingQuickTransactionTemplate!!
+        val tmplWithTags = templateWithTagsMap[tmpl.id]
+        val templateTagIds = tmplWithTags?.tags?.map { it.id } ?: emptyList()
+
         AddTransactionDialog(
             wallets = uiState.wallets,
             categories = uiState.categories,
@@ -143,6 +153,7 @@ fun TemplatesScreen(
             initialWalletId = tmpl.walletId,
             initialCategoryId = tmpl.categoryId,
             initialComment = tmpl.name,
+            initialSelectedTagIds = templateTagIds,
             isEditing = false,
             onDismiss = { pendingQuickTransactionTemplate = null },
             onCreateNewTag = { tagName, callback ->
@@ -155,19 +166,27 @@ fun TemplatesScreen(
         )
     }
 
-    // Диалог редактирования шаблона (нажатие на карточку)
+    // Диалог редактирования шаблона
     if (pendingEditTemplate != null) {
         val tmpl = pendingEditTemplate!!
+        val tmplWithTags = templateWithTagsMap[tmpl.id]
+        val templateTagIds = tmplWithTags?.tags?.map { it.id } ?: emptyList()
+
         AddTemplateDialog(
             wallets = uiState.wallets,
             categories = uiState.categories,
+            allTags = uiState.tags,
             initialTemplate = tmpl,
+            initialSelectedTagIds = templateTagIds,
             onDismiss = { pendingEditTemplate = null },
             onDelete = {
                 viewModel.deleteTemplate(tmpl)
                 pendingEditTemplate = null
             },
-            onConfirm = { name, type, walletId, categoryId, amount ->
+            onCreateNewTag = { tagName, callback ->
+                viewModel.createTag(tagName, callback)
+            },
+            onConfirm = { name, type, walletId, categoryId, amount, tagIds ->
                 val updated = tmpl.copy(
                     name = name,
                     type = type,
@@ -175,7 +194,7 @@ fun TemplatesScreen(
                     categoryId = categoryId,
                     amount = amount
                 )
-                viewModel.updateTemplate(updated)
+                viewModel.updateTemplate(updated, tagIds)
                 pendingEditTemplate = null
             }
         )
@@ -186,20 +205,26 @@ fun TemplatesScreen(
         AddTemplateDialog(
             wallets = uiState.wallets,
             categories = uiState.categories,
+            allTags = uiState.tags,
             onDismiss = { showCreateTemplateDialog = false },
-            onConfirm = { name, type, walletId, categoryId, amount ->
-                viewModel.createTemplate(name, type, walletId, categoryId, amount)
+            onCreateNewTag = { tagName, callback ->
+                viewModel.createTag(tagName, callback)
+            },
+            onConfirm = { name, type, walletId, categoryId, amount, tagIds ->
+                viewModel.createTemplate(name, type, walletId, categoryId, amount, tagIds)
                 showCreateTemplateDialog = false
             }
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TemplateCardItem(
     template: PaymentTemplateEntity,
     walletName: String,
     category: CategoryEntity?,
+    tags: List<TagEntity> = emptyList(),
     onClick: () -> Unit,
     onQuickAddClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -248,6 +273,29 @@ fun TemplateCardItem(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = color
                 )
+
+                // Отображение привязанных тегов компактными чипсами (#Тег)
+                if (tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        tags.forEach { tag ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                            ) {
+                                Text(
+                                    text = "#${tag.name}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Явная кнопка "+" в правой части карточки шаблона
