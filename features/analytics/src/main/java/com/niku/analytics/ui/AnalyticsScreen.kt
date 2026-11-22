@@ -157,12 +157,12 @@ fun MonthlyBalanceChartCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ChartLegendItem(color = Color(0xFF4CAF50), title = "Доход")
-                ChartLegendItem(color = Color(0xFFF44336), title = "Расход")
-                ChartLegendItem(color = Color(0xFF2196F3), title = "Баланс")
+                ChartLegendItem(color = Color(0xFF4CAF50), title = "Доход", modifier = Modifier.weight(1f))
+                ChartLegendItem(color = Color(0xFFF44336), title = "Расход", modifier = Modifier.weight(1f))
+                ChartLegendItem(color = Color(0xFF2196F3), title = "Баланс", modifier = Modifier.weight(1f))
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -187,25 +187,53 @@ fun MonthlyBalanceChartCard(
 
                 val displayPoint = selectedPoint ?: points.lastOrNull()
                 displayPoint?.let { pt ->
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text(
-                                text = "Месяц: ${pt.monthLabel} ${pt.year} г.",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                text = "Показатели за ${pt.monthLabel} ${pt.year} г.",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Компактный двухстрочный блок расшифровки на 3 равные колонки
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Доход: +${String.format(Locale.getDefault(), "%,.0f %s", pt.incomeAmount, currencySymbol)}", color = Color(0xFF4CAF50), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                Text("Расход: -${String.format(Locale.getDefault(), "%,.0f %s", pt.expenseAmount, currencySymbol)}", color = Color(0xFFF44336), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                Text("Баланс: ${String.format(Locale.getDefault(), "%,.0f %s", pt.balanceAmount, currencySymbol)}", color = Color(0xFF2196F3), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                // Колонка 1: Доход
+                                MetricBreakdownColumn(
+                                    title = "Доход",
+                                    color = Color(0xFF4CAF50),
+                                    formattedAmount = "+${String.format(Locale.getDefault(), "%,.0f %s", pt.incomeAmount, currencySymbol)}",
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                // Колонка 2: Расход
+                                MetricBreakdownColumn(
+                                    title = "Расход",
+                                    color = Color(0xFFF44336),
+                                    formattedAmount = "-${String.format(Locale.getDefault(), "%,.0f %s", pt.expenseAmount, currencySymbol)}",
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                // Колонка 3: Баланс
+                                MetricBreakdownColumn(
+                                    title = "Баланс",
+                                    color = Color(0xFF2196F3),
+                                    formattedAmount = String.format(Locale.getDefault(), "%,.0f %s", pt.balanceAmount, currencySymbol),
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -215,16 +243,68 @@ fun MonthlyBalanceChartCard(
     }
 }
 
+/**
+ * Вспомогательный компонент двухстрочной колонки для одной метрики финансового графика.
+ * Верхняя строка: цветной индикатор (точка) + название метрики («Доход», «Расход», «Баланс»).
+ * Нижняя строка: форматированная сумма за выбранный месяц (без переносов).
+ */
 @Composable
-fun ChartLegendItem(color: Color, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+fun MetricBreakdownColumn(
+    title: String,
+    color: Color,
+    formattedAmount: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Верхняя строка: цветной индикатор + наименование серии мелким шрифтом
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                modifier = Modifier.size(8.dp),
+                shape = CircleShape,
+                color = color
+            ) {}
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        // Нижняя строка: сама сумма с символом валюты (без переносов и обрезания)
+        Text(
+            text = formattedAmount,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = color,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+fun ChartLegendItem(color: Color, title: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
         Surface(
-            modifier = Modifier.size(10.dp),
+            modifier = Modifier.size(8.dp),
             shape = CircleShape,
             color = color
         ) {}
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(text = title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 

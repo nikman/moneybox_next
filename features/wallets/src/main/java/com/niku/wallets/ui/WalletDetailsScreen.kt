@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
@@ -57,8 +56,14 @@ import com.niku.moneybox.core.database.model.TransactionEntity
 import com.niku.moneybox.core.database.model.WalletEntity
 import com.niku.moneybox.core.database.model.WalletType
 import com.niku.preferences.CurrencyFormatter
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
 import com.niku.wallets.ui.dialogs.AddTransactionDialog
 import com.niku.wallets.ui.dialogs.AddWalletDialog
+import com.niku.wallets.ui.dialogs.TransferDialog
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -103,9 +108,19 @@ fun WalletDetailsScreen(
 
     var showEditWalletDialog by remember { mutableStateOf(false) }
     var showAddTransactionDialog by remember { mutableStateOf(false) }
+    var showTransferDialog by remember { mutableStateOf(false) }
     var pendingEditTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingCopyTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    val walletTxListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val scrollToTopOfWalletHistory: () -> Unit = {
+        coroutineScope.launch {
+            walletTxListState.animateScrollToItem(0)
+        }
+    }
 
     val categoryMap = remember(uiState.categories) {
         uiState.categories.associateBy { it.id }
@@ -173,20 +188,35 @@ fun WalletDetailsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             )
 
-            // Заметная кнопка добавления операции
-            Button(
-                onClick = { showAddTransactionDialog = true },
+            // Кнопки действия: добавить операцию и быстро перевести
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Добавить операцию", fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { showAddTransactionDialog = true },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Операция", fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = { showTransferDialog = true },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.SwapHoriz, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Перевод", fontWeight = FontWeight.Bold)
+                }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Заголовок списка операций
             Text(
@@ -197,6 +227,7 @@ fun WalletDetailsScreen(
 
             // Список операций кошелька
             LazyColumn(
+                state = walletTxListState,
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -318,7 +349,22 @@ fun WalletDetailsScreen(
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                scrollToTopOfWalletHistory()
                 showAddTransactionDialog = false
+            }
+        )
+    }
+
+    // Диалог быстрого перевода средств (источником подставлен текущий кошелек)
+    if (showTransferDialog) {
+        TransferDialog(
+            wallets = uiState.wallets,
+            initialFromWalletId = wallet.id,
+            onDismiss = { showTransferDialog = false },
+            onConfirm = { fromId, toId, amount, comment, date ->
+                viewModel.transferBetweenWallets(fromId, toId, amount, comment, date)
+                scrollToTopOfWalletHistory()
+                showTransferDialog = false
             }
         )
     }
@@ -342,6 +388,7 @@ fun WalletDetailsScreen(
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, isNew ->
                 if (isNew) {
                     viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                    scrollToTopOfWalletHistory()
                 } else {
                     val newTx = oldTx.copy(
                         amount = amount,
@@ -377,6 +424,7 @@ fun WalletDetailsScreen(
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                scrollToTopOfWalletHistory()
                 pendingCopyTransaction = null
             }
         )

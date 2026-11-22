@@ -4,6 +4,11 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,21 +29,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +65,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -102,6 +114,17 @@ fun WalletsScreen(
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingEditTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingCopyTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    val historyListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    var isHistoryExpanded by rememberSaveable { mutableStateOf(true) }
+
+    val scrollToTopOfHistory: () -> Unit = {
+        isHistoryExpanded = true
+        coroutineScope.launch {
+            historyListState.animateScrollToItem(0)
+        }
+    }
 
     val categoryMap = remember(uiState.categories) {
         uiState.categories.associateBy { it.id }
@@ -218,26 +241,62 @@ fun WalletsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
+                FilledTonalButton(
                     onClick = { showAddWalletDialog = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Text("+ Кошелек")
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Счет",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
                 }
-                Button(
+
+                FilledTonalButton(
                     onClick = { showAddTransactionDialog = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Text("+ Операция")
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Операция",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
                 }
+
                 OutlinedButton(
                     onClick = { showTransferDialog = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Text("⇄ Перевод")
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Перевод",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
                 }
             }
 
@@ -306,82 +365,115 @@ fun WalletsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "История операций (свайп влево — удалить)",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Кликабельный заголовок сворачиваемого блока «История операций»
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isHistoryExpanded = !isHistoryExpanded }
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (uiState.transactions.isEmpty()) {
-                    item {
-                        Text(
-                            text = "Операций пока нет",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 16.dp)
-                        )
-                    }
-                } else {
-                    items(uiState.transactions, key = { it.id }) { transaction ->
-                        val category = transaction.categoryId?.let { categoryMap[it] }
-                        val walletCurrency = (transaction.fromWalletId ?: transaction.toWalletId)?.let { walletMap[it]?.currency } ?: uiState.defaultCurrency
-                        val tags = txWithTagsMap[transaction.id]?.tags ?: emptyList()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "История операций (свайп влево — удалить)",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
 
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { dismissValue ->
-                                if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
-                                    pendingDeleteTransaction = transaction
-                                    false
-                                } else {
-                                    false
-                                }
-                            }
-                        )
+                IconButton(
+                    onClick = { isHistoryExpanded = !isHistoryExpanded },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isHistoryExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (isHistoryExpanded) "Свернуть историю" else "Развернуть историю",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
 
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            backgroundContent = {
-                                val color = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
-                                    MaterialTheme.colorScheme.errorContainer
-                                } else {
-                                    Color.Transparent
+            // Плавное сворачивание/разворачивание списка операций
+            AnimatedVisibility(
+                visible = isHistoryExpanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                LazyColumn(
+                    state = historyListState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (uiState.transactions.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Операций пока нет",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 16.dp)
+                            )
+                        }
+                    } else {
+                        items(uiState.transactions, key = { it.id }) { transaction ->
+                            val category = transaction.categoryId?.let { categoryMap[it] }
+                            val walletCurrency = (transaction.fromWalletId ?: transaction.toWalletId)?.let { walletMap[it]?.currency } ?: uiState.defaultCurrency
+                            val tags = txWithTagsMap[transaction.id]?.tags ?: emptyList()
+
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { dismissValue ->
+                                    if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                                        pendingDeleteTransaction = transaction
+                                        false
+                                    } else {
+                                        false
+                                    }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(color, shape = RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 16.dp),
-                                    contentAlignment = Alignment.CenterEnd
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Удалить",
-                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                backgroundContent = {
+                                    val color = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(color, shape = RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.CenterEnd
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Удалить",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                },
+                                content = {
+                                    TransactionItem(
+                                        transaction = transaction,
+                                        category = category,
+                                        tags = tags,
+                                        walletCurrency = walletCurrency,
+                                        onClick = {
+                                            pendingEditTransaction = transaction
+                                        },
+                                        onCopy = {
+                                            pendingCopyTransaction = transaction
+                                        }
                                     )
                                 }
-                            },
-                            content = {
-                                TransactionItem(
-                                    transaction = transaction,
-                                    category = category,
-                                    tags = tags,
-                                    walletCurrency = walletCurrency,
-                                    onClick = {
-                                        pendingEditTransaction = transaction
-                                    },
-                                    onCopy = {
-                                        pendingCopyTransaction = transaction
-                                    }
-                                )
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -460,6 +552,7 @@ fun WalletsScreen(
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, isNew ->
                 if (isNew) {
                     viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                    scrollToTopOfHistory()
                 } else {
                     val newTx = oldTx.copy(
                         amount = amount,
@@ -495,6 +588,7 @@ fun WalletsScreen(
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                scrollToTopOfHistory()
                 pendingCopyTransaction = null
             }
         )
@@ -550,6 +644,7 @@ fun WalletsScreen(
             },
             onConfirm = { amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds, _ ->
                 viewModel.addTransaction(amount, type, fromWalletId, toWalletId, categoryId, comment, date, tagIds)
+                scrollToTopOfHistory()
                 showAddTransactionDialog = false
             }
         )
@@ -561,6 +656,7 @@ fun WalletsScreen(
             onDismiss = { showTransferDialog = false },
             onConfirm = { fromId, toId, amount, comment, date ->
                 viewModel.transferBetweenWallets(fromId, toId, amount, comment, date)
+                scrollToTopOfHistory()
                 showTransferDialog = false
             }
         )

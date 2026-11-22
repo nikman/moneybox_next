@@ -30,11 +30,19 @@ import com.niku.moneybox.core.database.model.WalletEntity
 @Composable
 fun TransferDialog(
     wallets: List<WalletEntity>,
+    initialFromWalletId: Long? = null,
     onDismiss: () -> Unit,
     onConfirm: (fromWalletId: Long, toWalletId: Long, amount: Double, comment: String?, date: Long) -> Unit
 ) {
-    var fromWallet by remember { mutableStateOf(wallets.firstOrNull()) }
-    var toWallet by remember { mutableStateOf(wallets.getOrNull(1) ?: wallets.firstOrNull()) }
+    val initialFrom = remember(wallets, initialFromWalletId) {
+        wallets.find { it.id == initialFromWalletId } ?: wallets.firstOrNull()
+    }
+    val initialTo = remember(wallets, initialFrom) {
+        wallets.firstOrNull { it.id != initialFrom?.id } ?: wallets.getOrNull(1) ?: wallets.firstOrNull()
+    }
+
+    var fromWallet by remember { mutableStateOf(initialFrom) }
+    var toWallet by remember { mutableStateOf(initialTo) }
     var amountText by remember { mutableStateOf("") }
     var comment by remember { mutableStateOf("") }
     var selectedDateMillis by remember { mutableStateOf(System.currentTimeMillis()) }
