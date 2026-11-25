@@ -23,19 +23,28 @@ import com.niku.moneybox.core.database.model.WalletEntity
 import com.niku.moneybox.core.database.model.WalletType
 import com.niku.preferences.AppPreferences
 import com.niku.preferences.CurrencyFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
+import java.util.Locale
 
 /**
- * Состояние UI для экрана управления кошельками.
+ * Состояние UI для экрана управления кошельками и поиска.
  */
 data class WalletsUiState(
     val wallets: List<WalletEntity> = emptyList(),
     val transactions: List<TransactionEntity> = emptyList(),
     val transactionsWithTags: List<TransactionWithTags> = emptyList(),
+    val filteredTransactionsWithTags: List<TransactionWithTags> = emptyList(),
+    val searchSummary: SearchSummary = SearchSummary(),
+    val filterState: TransactionFilterState = TransactionFilterState(),
     val categories: List<CategoryEntity> = emptyList(),
     val templates: List<PaymentTemplateEntity> = emptyList(),
     val templatesWithTags: List<TemplateWithTags> = emptyList(),
@@ -48,7 +57,7 @@ data class WalletsUiState(
 )
 
 /**
- * ViewModel для управления кошельками, транзакциями, переводами, шаблонами, тегами и бэкапом.
+ * ViewModel для управления кошельками, транзакциями, переводами, шаблонами, тегами, поиском и фильтрами.
  */
 class WalletsViewModel(
     private val walletDao: WalletDao,
@@ -67,8 +76,11 @@ class WalletsViewModel(
     private val templatesFlow = templateDao.getTemplatesWithTagsFlow()
     private val tagsFlow = transactionDao.getTagsFlow()
 
+    private val _filterState = MutableStateFlow(TransactionFilterState())
+    val filterState: StateFlow<TransactionFilterState> = _filterState.asStateFlow()
+
     /**
-     * Основной StateFlow состояния экрана.
+     * Основной StateFlow состояния экрана с реактивной фильтрацией в фоновом потоке.
      */
     @Suppress("UNCHECKED_CAST")
     val uiState: StateFlow<WalletsUiState> = combine(
@@ -78,7 +90,8 @@ class WalletsViewModel(
         templatesFlow,
         tagsFlow,
         appPreferences.defaultCurrency,
-        appPreferences.cachedRates
+        appPreferences.cachedRates,
+        _filterState
     ) { flows ->
         val wallets = flows[0] as List<WalletEntity>
         val txsWithTags = flows[1] as List<TransactionWithTags>
@@ -87,6 +100,112 @@ class WalletsViewModel(
         val tags = flows[4] as List<TagEntity>
         val defaultCurrency = flows[5] as String
         val rates = flows[6] as Map<String, Double>
+        val filter = flows[7] as TransactionFilterState
+
+        val walletMap = wallets.associateBy { it.id }
+        val categoryMap = categories.associateBy { it.id }
+
+        // Фильтрация транзакций
+        val filtered = txsWithTags.filter { txWithTags ->
+            val tx = txWithTags.transaction
+            val category = tx.categoryId?.let { categoryMap[it] }
+            val fromWallet = tx.fromWalletId?.let { walletMap[it] }
+            val toWallet = tx.toWalletId?.let { walletMap[it] }
+            val txTags = txWithTags.tags
+
+            // 1. Текстовый поиск (по комментарию, названию категории, названию кошелька или имени тега)
+            val matchesQuery = if (filter.searchQuery.isBlank()) {
+                true
+            } else {
+                val q = filter.searchQuery.trim().lowercase(Locale.getDefault())
+                val commentMatch = tx.comment?.lowercase(Locale.getDefault())?.contains(q) == true
+                val categoryMatch = category?.name?.lowercase(Locale.getDefault())?.contains(q) == true
+                val fromWalletMatch = fromWallet?.name?.lowercase(Locale.getDefault())?.contains(q) == true
+                val toWalletMatch = toWallet?.name?.lowercase(Locale.getDefault())?.contains(q) == true
+                val tagMatch = txTags.any { it.name.lowercase(Locale.getDefault()).contains(q) }
+                commentMatch || categoryMatch || fromWalletMatch || toWalletMatch || tagMatch
+            }
+
+            // 2. Тип операции
+            val matchesType = filter.transactionType == null || tx.type == filter.transactionType
+
+            // 3. Кошельки (учитываем как fromWalletId, так и toWalletId)
+            val matchesWallet = filter.selectedWalletIds.isEmpty() ||
+                (tx.fromWalletId != null && tx.fromWalletId in filter.selectedWalletIds) ||
+                (tx.toWalletId != null && tx.toWalletId in filter.selectedWalletIds)
+
+            // 4. Категории
+            val matchesCategory = filter.selectedCategoryIds.isEmpty() ||
+                (tx.categoryId != null && tx.categoryId in filter.selectedCategoryIds)
+
+            // 5. Теги
+            val matchesTag = filter.selectedTagIds.isEmpty() ||
+                txTags.any { it.id in filter.selectedTagIds }
+
+            // 6. Период
+            val matchesPeriod = when (filter.selectedPeriod) {
+                PeriodFilter.ALL -> true
+                PeriodFilter.WEEK -> {
+                    val cal = Calendar.getInstance().apply {
+                        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    tx.date >= cal.timeInMillis
+                }
+                PeriodFilter.MONTH -> {
+                    val cal = Calendar.getInstance().apply {
+                        set(Calendar.DAY_OF_MONTH, 1)
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    tx.date >= cal.timeInMillis
+                }
+                PeriodFilter.YEAR -> {
+                    val cal = Calendar.getInstance().apply {
+                        set(Calendar.DAY_OF_YEAR, 1)
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    tx.date >= cal.timeInMillis
+                }
+                PeriodFilter.CUSTOM -> {
+                    val start = filter.startDate ?: 0L
+                    val end = filter.endDate ?: Long.MAX_VALUE
+                    tx.date in start..end
+                }
+            }
+
+            matchesQuery && matchesType && matchesWallet && matchesCategory && matchesTag && matchesPeriod
+        }
+
+        // Расчет сводки по выборке (в основную валюту defaultCurrency)
+        var totalExp = 0.0
+        var totalInc = 0.0
+        filtered.forEach { txWithTags ->
+            val tx = txWithTags.transaction
+            val walletCurrency = (tx.fromWalletId?.let { walletMap[it]?.currency }
+                ?: tx.toWalletId?.let { walletMap[it]?.currency }) ?: defaultCurrency
+            val convertedAmount = CurrencyFormatter.convert(tx.amount, walletCurrency, defaultCurrency, rates)
+
+            when (tx.type) {
+                TransactionType.EXPENSE -> totalExp += convertedAmount
+                TransactionType.INCOME -> totalInc += convertedAmount
+                TransactionType.TRANSFER -> {}
+            }
+        }
+
+        val searchSummary = SearchSummary(
+            foundCount = filtered.size,
+            totalExpense = totalExp,
+            totalIncome = totalInc
+        )
 
         val transactions = txsWithTags.map { it.transaction }
         val templates = templatesWithTags.map { it.template }
@@ -102,6 +221,9 @@ class WalletsViewModel(
             wallets = wallets,
             transactions = transactions,
             transactionsWithTags = txsWithTags,
+            filteredTransactionsWithTags = filtered,
+            searchSummary = searchSummary,
+            filterState = filter,
             categories = categories,
             templates = templates,
             templatesWithTags = templatesWithTags,
@@ -111,11 +233,51 @@ class WalletsViewModel(
             totalBalance = total,
             isLoading = false
         )
-    }.stateIn(
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = WalletsUiState(isLoading = true)
     )
+
+    fun updateSearchQuery(query: String) {
+        _filterState.value = _filterState.value.copy(searchQuery = query)
+    }
+
+    fun updatePeriodFilter(period: PeriodFilter, startDate: Long? = null, endDate: Long? = null) {
+        _filterState.value = _filterState.value.copy(
+            selectedPeriod = period,
+            startDate = startDate,
+            endDate = endDate
+        )
+    }
+
+    fun toggleWalletFilter(walletId: Long) {
+        val current = _filterState.value.selectedWalletIds
+        val updated = if (walletId in current) current - walletId else current + walletId
+        _filterState.value = _filterState.value.copy(selectedWalletIds = updated)
+    }
+
+    fun toggleCategoryFilter(categoryId: Long) {
+        val current = _filterState.value.selectedCategoryIds
+        val updated = if (categoryId in current) current - categoryId else current + categoryId
+        _filterState.value = _filterState.value.copy(selectedCategoryIds = updated)
+    }
+
+    fun toggleTagFilter(tagId: Long) {
+        val current = _filterState.value.selectedTagIds
+        val updated = if (tagId in current) current - tagId else current + tagId
+        _filterState.value = _filterState.value.copy(selectedTagIds = updated)
+    }
+
+    fun setTransactionTypeFilter(type: TransactionType?) {
+        _filterState.value = _filterState.value.copy(transactionType = type)
+    }
+
+    fun resetFilters() {
+        _filterState.value = TransactionFilterState()
+    }
 
     fun createTag(name: String, onCreated: ((Long) -> Unit)? = null) {
         val cleanName = name.trim()

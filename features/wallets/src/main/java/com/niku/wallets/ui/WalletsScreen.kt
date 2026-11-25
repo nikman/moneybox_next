@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -110,6 +111,7 @@ fun WalletsScreen(
     var showAddTransactionDialog by remember { mutableStateOf(false) }
     var showTransferDialog by remember { mutableStateOf(false) }
     var showCategoriesScreen by remember { mutableStateOf(false) }
+    var showSearchScreen by remember { mutableStateOf(false) }
 
     var pendingDeleteTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var pendingEditTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -151,6 +153,14 @@ fun WalletsScreen(
         uiState.transactionsWithTags.associateBy { it.transaction.id }
     }
 
+    if (showSearchScreen) {
+        TransactionsSearchScreen(
+            viewModel = viewModel,
+            onBack = { showSearchScreen = false }
+        )
+        return
+    }
+
     if (showCategoriesScreen) {
         CategoriesScreen(
             viewModel = viewModel,
@@ -179,6 +189,9 @@ fun WalletsScreen(
             TopAppBar(
                 title = { Text("Мои Кошельки", fontWeight = FontWeight.Bold) },
                 actions = {
+                    IconButton(onClick = { showSearchScreen = true }) {
+                        Icon(imageVector = Icons.Default.Search, contentDescription = "Поиск")
+                    }
                     IconButton(onClick = { showCategoriesScreen = true }) {
                         Icon(imageVector = Icons.Default.List, contentDescription = "Категории")
                     }
