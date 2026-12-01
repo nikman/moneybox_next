@@ -48,10 +48,12 @@ import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,14 +82,23 @@ fun TransactionsSearchScreen(
 
     val uiState by viewModel.uiState.collectAsState()
     val filterState by viewModel.filterState.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
     val summary = uiState.searchSummary
     val transactions = uiState.filteredTransactionsWithTags
 
-    var textQuery by remember { mutableStateOf(filterState.searchQuery) }
+    var searchQueryText by rememberSaveable { mutableStateOf(searchQuery) }
 
-    androidx.compose.runtime.LaunchedEffect(filterState.searchQuery) {
-        if (textQuery != filterState.searchQuery) {
-            textQuery = filterState.searchQuery
+    // Реактивная синхронизация текстового поля при внешнем сбросе строки поиска во ViewModel
+    LaunchedEffect(searchQuery) {
+        if (searchQueryText != searchQuery) {
+            searchQueryText = searchQuery
+        }
+    }
+
+    // Передача мгновенных изменений текстового ввода во ViewModel
+    LaunchedEffect(searchQueryText) {
+        if (searchQueryText != searchQuery) {
+            viewModel.updateSearchQuery(searchQueryText)
         }
     }
 
@@ -107,20 +118,17 @@ fun TransactionsSearchScreen(
             TopAppBar(
                 title = {
                     OutlinedTextField(
-                        value = textQuery,
-                        onValueChange = { newQuery ->
-                            textQuery = newQuery
-                            viewModel.updateSearchQuery(newQuery)
-                        },
+                        value = searchQueryText,
+                        onValueChange = { searchQueryText = it },
                         placeholder = { Text("Поиск операций...") },
                         singleLine = true,
                         leadingIcon = {
                             Icon(imageVector = Icons.Default.Search, contentDescription = null)
                         },
                         trailingIcon = {
-                            if (textQuery.isNotBlank()) {
+                            if (searchQueryText.isNotBlank()) {
                                 IconButton(onClick = {
-                                    textQuery = ""
+                                    searchQueryText = ""
                                     viewModel.updateSearchQuery("")
                                 }) {
                                     Icon(imageVector = Icons.Default.Clear, contentDescription = "Очистить")
@@ -283,7 +291,7 @@ fun TransactionsSearchScreen(
                     TextButton(
                         onClick = {
                             viewModel.resetFilters()
-                            textQuery = ""
+                            searchQueryText = ""
                         }
                     ) {
                         Text("Сбросить")

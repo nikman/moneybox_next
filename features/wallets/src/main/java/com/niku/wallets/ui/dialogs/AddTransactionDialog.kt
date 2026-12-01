@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
@@ -40,12 +41,15 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,6 +59,8 @@ import com.niku.moneybox.core.database.model.TagEntity
 import com.niku.moneybox.core.database.model.TransactionEntity
 import com.niku.moneybox.core.database.model.TransactionType
 import com.niku.moneybox.core.database.model.WalletEntity
+import com.niku.preferences.CurrencyFormatter
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -176,11 +182,32 @@ fun AddTransactionDialog(
     var toWalletExpanded by remember { mutableStateOf(false) }
     var singleWalletExpanded by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
+    var categorySearchQuery by remember { mutableStateOf("") }
+
+    val amountFocusRequester = remember { FocusRequester() }
+    val shouldFocusAmount = !resolvedIsEditing || isDuplicating
+
+    LaunchedEffect(Unit) {
+        if (shouldFocusAmount) {
+            delay(100)
+            runCatching { amountFocusRequester.requestFocus() }
+        }
+    }
 
     // Фильтрация категорий по типу транзакции (для перевода категория не требуется)
     val filteredCategories = remember(categories, selectedType) {
         val targetCategoryType = if (selectedType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         categories.filter { it.type == targetCategoryType }
+    }
+
+    // Поиск по списку категорий
+    val displayedCategories = remember(filteredCategories, categorySearchQuery) {
+        if (categorySearchQuery.isBlank()) {
+            filteredCategories
+        } else {
+            val query = categorySearchQuery.trim().lowercase(Locale.getDefault())
+            filteredCategories.filter { it.name.lowercase(Locale.getDefault()).contains(query) }
+        }
     }
 
     // Проверка валидности ввода
@@ -292,14 +319,16 @@ fun AddTransactionDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Поле ввода суммы
+                // Поле ввода суммы с автоматическим фокусом при создании и типом клавиатуры Decimal
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
                     label = { Text("Сумма") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(amountFocusRequester)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -328,8 +357,9 @@ fun AddTransactionDialog(
                             onDismissRequest = { fromWalletExpanded = false }
                         ) {
                             wallets.forEach { wallet ->
+                                val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
                                 DropdownMenuItem(
-                                    text = { Text("${wallet.name} (${wallet.balance} ${wallet.currency})") },
+                                    text = { Text("${wallet.name} ($formattedBalance)") },
                                     onClick = {
                                         selectedFromWallet = wallet
                                         fromWalletExpanded = false
@@ -365,8 +395,9 @@ fun AddTransactionDialog(
                             onDismissRequest = { toWalletExpanded = false }
                         ) {
                             wallets.forEach { wallet ->
+                                val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
                                 DropdownMenuItem(
-                                    text = { Text("${wallet.name} (${wallet.balance} ${wallet.currency})") },
+                                    text = { Text("${wallet.name} ($formattedBalance)") },
                                     onClick = {
                                         selectedToWallet = wallet
                                         toWalletExpanded = false
@@ -409,8 +440,9 @@ fun AddTransactionDialog(
                             onDismissRequest = { singleWalletExpanded = false }
                         ) {
                             wallets.forEach { wallet ->
+                                val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
                                 DropdownMenuItem(
-                                    text = { Text("${wallet.name} (${wallet.balance} ${wallet.currency})") },
+                                    text = { Text("${wallet.name} ($formattedBalance)") },
                                     onClick = {
                                         if (isIncome) {
                                             selectedToWallet = wallet
@@ -426,7 +458,7 @@ fun AddTransactionDialog(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Выбор категории (только для доходов и расходов, не для перевода)
+                    // Выбор категории со строкой поиска
                     ExposedDropdownMenuBox(
                         expanded = categoryExpanded,
                         onExpandedChange = { categoryExpanded = !categoryExpanded }
@@ -444,26 +476,66 @@ fun AddTransactionDialog(
 
                         ExposedDropdownMenu(
                             expanded = categoryExpanded,
-                            onDismissRequest = { categoryExpanded = false }
+                            onDismissRequest = {
+                                categoryExpanded = false
+                                categorySearchQuery = ""
+                            }
                         ) {
-                            filteredCategories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(
-                                                modifier = Modifier.size(16.dp),
-                                                shape = CircleShape,
-                                                color = parseColorHex(category.color)
-                                            ) {}
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Text(text = category.name, modifier = Modifier.padding(start = 8.dp))
+                            // Инпут мгновенного поиска категории по названию
+                            OutlinedTextField(
+                                value = categorySearchQuery,
+                                onValueChange = { categorySearchQuery = it },
+                                placeholder = { Text("Поиск категории...", style = MaterialTheme.typography.bodySmall) },
+                                singleLine = true,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (categorySearchQuery.isNotBlank()) {
+                                        IconButton(onClick = { categorySearchQuery = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Clear,
+                                                contentDescription = "Очистить",
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
-                                    },
-                                    onClick = {
-                                        selectedCategory = category
-                                        categoryExpanded = false
                                     }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+
+                            if (displayedCategories.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Категории не найдены", style = MaterialTheme.typography.bodySmall) },
+                                    onClick = {}
                                 )
+                            } else {
+                                displayedCategories.forEach { category ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    modifier = Modifier.size(16.dp),
+                                                    shape = CircleShape,
+                                                    color = parseColorHex(category.color)
+                                                ) {}
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Text(text = category.name, modifier = Modifier.padding(start = 8.dp))
+                                            }
+                                        },
+                                        onClick = {
+                                            selectedCategory = category
+                                            categoryExpanded = false
+                                            categorySearchQuery = ""
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -490,7 +562,7 @@ fun AddTransactionDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Компактное поле поиска и создания тега
+                // Компактное поле поиска/создания тега с кнопкой очистки и кнопкой добавления
                 OutlinedTextField(
                     value = tagSearchQuery,
                     onValueChange = { tagSearchQuery = it },
@@ -505,28 +577,49 @@ fun AddTransactionDialog(
                     },
                     trailingIcon = {
                         if (tagSearchQuery.isNotBlank()) {
-                            IconButton(
-                                onClick = {
-                                    val cleanQuery = tagSearchQuery.trim().removePrefix("#")
-                                    if (cleanQuery.isNotBlank()) {
-                                        val existingTag = allTags.find { it.name.equals(cleanQuery, ignoreCase = true) }
-                                        if (existingTag != null) {
-                                            selectedTagIds = selectedTagIds + existingTag.id
-                                            tagSearchQuery = ""
-                                        } else {
-                                            onCreateNewTag?.invoke(cleanQuery) { createdId ->
-                                                selectedTagIds = selectedTagIds + createdId
-                                            }
-                                            tagSearchQuery = ""
-                                        }
-                                    }
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Добавить тег",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                // Кнопка очистки текста тега
+                                IconButton(
+                                    onClick = { tagSearchQuery = "" },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Очистить запрос тега",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                // Кнопка добавления/создания тега
+                                IconButton(
+                                    onClick = {
+                                        val cleanQuery = tagSearchQuery.trim().removePrefix("#")
+                                        if (cleanQuery.isNotBlank()) {
+                                            val existingTag = allTags.find { it.name.equals(cleanQuery, ignoreCase = true) }
+                                            if (existingTag != null) {
+                                                selectedTagIds = selectedTagIds + existingTag.id
+                                                tagSearchQuery = ""
+                                            } else {
+                                                onCreateNewTag?.invoke(cleanQuery) { createdId ->
+                                                    selectedTagIds = selectedTagIds + createdId
+                                                }
+                                                tagSearchQuery = ""
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Добавить тег",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     },

@@ -76,6 +76,9 @@ class WalletsViewModel(
     private val templatesFlow = templateDao.getTemplatesWithTagsFlow()
     private val tagsFlow = transactionDao.getTagsFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
     private val _filterState = MutableStateFlow(TransactionFilterState())
     val filterState: StateFlow<TransactionFilterState> = _filterState.asStateFlow()
 
@@ -276,6 +279,7 @@ class WalletsViewModel(
     }
 
     fun resetFilters() {
+        _searchQuery.value = ""
         _filterState.value = TransactionFilterState()
     }
 

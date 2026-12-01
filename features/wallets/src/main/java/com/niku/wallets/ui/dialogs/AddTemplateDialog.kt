@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,10 +45,11 @@ import com.niku.moneybox.core.database.model.PaymentTemplateEntity
 import com.niku.moneybox.core.database.model.TagEntity
 import com.niku.moneybox.core.database.model.TransactionType
 import com.niku.moneybox.core.database.model.WalletEntity
+import com.niku.preferences.CurrencyFormatter
 import java.util.Locale
 
 /**
- * Диалог создания или редактирования шаблона платежа с поддержкой тегов.
+ * Диалог создания или редактирования шаблона платежа с поддержкой тегов и удобным вводом.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -73,6 +76,7 @@ fun AddTemplateDialog(
 
     var selectedTagIds by remember { mutableStateOf(initialSelectedTagIds.toSet()) }
     var tagSearchQuery by remember { mutableStateOf("") }
+    var categorySearchQuery by remember { mutableStateOf("") }
 
     var walletExpanded by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
@@ -80,6 +84,15 @@ fun AddTemplateDialog(
     val filteredCategories = remember(categories, selectedType) {
         val targetType = if (selectedType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         categories.filter { it.type == targetType }
+    }
+
+    val displayedCategories = remember(filteredCategories, categorySearchQuery) {
+        if (categorySearchQuery.isBlank()) {
+            filteredCategories
+        } else {
+            val query = categorySearchQuery.trim().lowercase(Locale.getDefault())
+            filteredCategories.filter { it.name.lowercase(Locale.getDefault()).contains(query) }
+        }
     }
 
     val resolvedIsEditing = initialTemplate != null
@@ -147,14 +160,14 @@ fun AddTemplateDialog(
                     value = amountText,
                     onValueChange = { amountText = it },
                     label = { Text("Сумма") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Кошелек
+                // Кошелек с округленным балансом
                 ExposedDropdownMenuBox(
                     expanded = walletExpanded,
                     onExpandedChange = { walletExpanded = !walletExpanded }
@@ -175,8 +188,9 @@ fun AddTemplateDialog(
                         onDismissRequest = { walletExpanded = false }
                     ) {
                         wallets.forEach { wallet ->
+                            val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
                             DropdownMenuItem(
-                                text = { Text("${wallet.name} (${wallet.balance} ${wallet.currency})") },
+                                text = { Text("${wallet.name} ($formattedBalance)") },
                                 onClick = {
                                     selectedWallet = wallet
                                     walletExpanded = false
@@ -188,7 +202,7 @@ fun AddTemplateDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Категория
+                // Категория с поиском
                 ExposedDropdownMenuBox(
                     expanded = categoryExpanded,
                     onExpandedChange = { categoryExpanded = !categoryExpanded }
@@ -206,26 +220,65 @@ fun AddTemplateDialog(
 
                     ExposedDropdownMenu(
                         expanded = categoryExpanded,
-                        onDismissRequest = { categoryExpanded = false }
+                        onDismissRequest = {
+                            categoryExpanded = false
+                            categorySearchQuery = ""
+                        }
                     ) {
-                        filteredCategories.forEach { category ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Surface(
-                                            modifier = Modifier.size(16.dp),
-                                            shape = CircleShape,
-                                            color = parseColorHex(category.color)
-                                        ) {}
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(text = category.name, modifier = Modifier.padding(start = 8.dp))
+                        OutlinedTextField(
+                            value = categorySearchQuery,
+                            onValueChange = { categorySearchQuery = it },
+                            placeholder = { Text("Поиск категории...", style = MaterialTheme.typography.bodySmall) },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                if (categorySearchQuery.isNotBlank()) {
+                                    IconButton(onClick = { categorySearchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Очистить",
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                },
-                                onClick = {
-                                    selectedCategory = category
-                                    categoryExpanded = false
                                 }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+
+                        if (displayedCategories.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Категории не найдены", style = MaterialTheme.typography.bodySmall) },
+                                onClick = {}
                             )
+                        } else {
+                            displayedCategories.forEach { category ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Surface(
+                                                modifier = Modifier.size(16.dp),
+                                                shape = CircleShape,
+                                                color = parseColorHex(category.color)
+                                            ) {}
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(text = category.name, modifier = Modifier.padding(start = 8.dp))
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedCategory = category
+                                        categoryExpanded = false
+                                        categorySearchQuery = ""
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -248,22 +301,47 @@ fun AddTemplateDialog(
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = {
                         if (tagSearchQuery.isNotBlank()) {
-                            IconButton(onClick = {
-                                val cleanQuery = tagSearchQuery.trim().removePrefix("#")
-                                if (cleanQuery.isNotBlank()) {
-                                    val existingTag = allTags.find { it.name.equals(cleanQuery, ignoreCase = true) }
-                                    if (existingTag != null) {
-                                        selectedTagIds = selectedTagIds + existingTag.id
-                                        tagSearchQuery = ""
-                                    } else {
-                                        onCreateNewTag?.invoke(cleanQuery) { createdId ->
-                                            selectedTagIds = selectedTagIds + createdId
-                                        }
-                                        tagSearchQuery = ""
-                                    }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { tagSearchQuery = "" },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Очистить тег",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            }) {
-                                Icon(imageVector = Icons.Default.Add, contentDescription = "Добавить тег")
+
+                                IconButton(
+                                    onClick = {
+                                        val cleanQuery = tagSearchQuery.trim().removePrefix("#")
+                                        if (cleanQuery.isNotBlank()) {
+                                            val existingTag = allTags.find { it.name.equals(cleanQuery, ignoreCase = true) }
+                                            if (existingTag != null) {
+                                                selectedTagIds = selectedTagIds + existingTag.id
+                                                tagSearchQuery = ""
+                                            } else {
+                                                onCreateNewTag?.invoke(cleanQuery) { createdId ->
+                                                    selectedTagIds = selectedTagIds + createdId
+                                                }
+                                                tagSearchQuery = ""
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Добавить тег",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
