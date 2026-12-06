@@ -482,8 +482,9 @@ fun TransactionsSearchScreen(
 
     // Диалог копирования транзакции
     if (pendingCopyTransaction != null) {
-        val copyTx = pendingCopyTransaction!!
-        val currentTxTags = txWithTagsMap[copyTx.id]?.tags?.map { it.id } ?: emptyList()
+        val originalTx = pendingCopyTransaction!!
+        val currentTxTags = txWithTagsMap[originalTx.id]?.tags?.map { it.id } ?: emptyList()
+        val copyTx = originalTx.copy(id = 0L, date = System.currentTimeMillis())
 
         AddTransactionDialog(
             wallets = uiState.wallets,

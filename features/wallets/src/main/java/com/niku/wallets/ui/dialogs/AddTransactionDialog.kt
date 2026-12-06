@@ -115,12 +115,16 @@ fun AddTransactionDialog(
     ) -> Unit
 ) {
     // Определяем режим и начальные значения с приоритетом initialTransaction
-    val resolvedIsEditing = isEditing || initialTransaction != null
+    val resolvedIsEditing = isEditing || (initialTransaction != null && initialTransaction.id != 0L)
     var isDuplicating by remember { mutableStateOf(false) }
     val resolvedType = initialTransaction?.type ?: initialType
     val resolvedAmount = initialTransaction?.amount?.toString() ?: initialAmount?.toString() ?: ""
     val resolvedComment = initialTransaction?.comment ?: initialComment ?: ""
-    val resolvedDate = initialTransaction?.date ?: initialDate
+    val resolvedDate = if (initialTransaction != null && initialTransaction.id == 0L) {
+        if (initialTransaction.date > 0L) initialTransaction.date else System.currentTimeMillis()
+    } else {
+        initialTransaction?.date ?: initialDate
+    }
     val resolvedFromWalletId = initialTransaction?.fromWalletId
         ?: initialFromWalletId
         ?: (if (resolvedType != TransactionType.INCOME) initialWalletId else null)
@@ -244,7 +248,7 @@ fun AddTransactionDialog(
                     style = MaterialTheme.typography.titleLarge
                 )
 
-                if ((isEditing || initialTransaction != null) && !isDuplicating) {
+                if (resolvedIsEditing && !isDuplicating) {
                     IconButton(
                         onClick = {
                             isDuplicating = true
