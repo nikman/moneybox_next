@@ -1,6 +1,8 @@
 package com.niku.wallets.ui.dialogs
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -26,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,23 +80,13 @@ fun AddTemplateDialog(
 
     var selectedTagIds by remember { mutableStateOf(initialSelectedTagIds.toSet()) }
     var tagSearchQuery by remember { mutableStateOf("") }
-    var categorySearchQuery by remember { mutableStateOf("") }
 
     var walletExpanded by remember { mutableStateOf(false) }
-    var categoryExpanded by remember { mutableStateOf(false) }
+    var showCategorySelectDialog by remember { mutableStateOf(false) }
 
     val filteredCategories = remember(categories, selectedType) {
         val targetType = if (selectedType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         categories.filter { it.type == targetType }
-    }
-
-    val displayedCategories = remember(filteredCategories, categorySearchQuery) {
-        if (categorySearchQuery.isBlank()) {
-            filteredCategories
-        } else {
-            val query = categorySearchQuery.trim().lowercase(Locale.getDefault())
-            filteredCategories.filter { it.name.lowercase(Locale.getDefault()).contains(query) }
-        }
     }
 
     val resolvedIsEditing = initialTemplate != null
@@ -202,85 +196,40 @@ fun AddTemplateDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Категория с поиском
-                ExposedDropdownMenuBox(
-                    expanded = categoryExpanded,
-                    onExpandedChange = { categoryExpanded = !categoryExpanded }
+                // Категория
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showCategorySelectDialog = true }
                 ) {
                     OutlinedTextField(
                         value = selectedCategory?.name ?: "Выберите категорию",
                         onValueChange = {},
                         readOnly = true,
+                        enabled = false,
                         label = { Text("Категория") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
-                    )
-
-                    ExposedDropdownMenu(
-                        expanded = categoryExpanded,
-                        onDismissRequest = {
-                            categoryExpanded = false
-                            categorySearchQuery = ""
-                        }
-                    ) {
-                        OutlinedTextField(
-                            value = categorySearchQuery,
-                            onValueChange = { categorySearchQuery = it },
-                            placeholder = { Text("Поиск категории...", style = MaterialTheme.typography.bodySmall) },
-                            singleLine = true,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            trailingIcon = {
-                                if (categorySearchQuery.isNotBlank()) {
-                                    IconButton(onClick = { categorySearchQuery = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Clear,
-                                            contentDescription = "Очистить",
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-
-                        if (displayedCategories.isEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("Категории не найдены", style = MaterialTheme.typography.bodySmall) },
-                                onClick = {}
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Выбрать категорию"
                             )
-                        } else {
-                            displayedCategories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(
-                                                modifier = Modifier.size(16.dp),
-                                                shape = CircleShape,
-                                                color = parseColorHex(category.color)
-                                            ) {}
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Text(text = category.name, modifier = Modifier.padding(start = 8.dp))
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedCategory = category
-                                        categoryExpanded = false
-                                        categorySearchQuery = ""
-                                    }
-                                )
-                            }
-                        }
-                    }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                            disabledBorderColor = MaterialTheme.colorScheme.outline,
+                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (showCategorySelectDialog) {
+                    CategorySelectionDialog(
+                        categories = filteredCategories,
+                        onCategorySelected = { selectedCategory = it },
+                        onDismiss = { showCategorySelectDialog = false }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))

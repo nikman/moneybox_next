@@ -16,8 +16,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
@@ -34,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -181,8 +188,7 @@ fun AddTransactionDialog(
     var fromWalletExpanded by remember { mutableStateOf(false) }
     var toWalletExpanded by remember { mutableStateOf(false) }
     var singleWalletExpanded by remember { mutableStateOf(false) }
-    var categoryExpanded by remember { mutableStateOf(false) }
-    var categorySearchQuery by remember { mutableStateOf("") }
+    var showCategorySelectDialog by remember { mutableStateOf(false) }
 
     val amountFocusRequester = remember { FocusRequester() }
     val shouldFocusAmount = !resolvedIsEditing || isDuplicating
@@ -198,16 +204,6 @@ fun AddTransactionDialog(
     val filteredCategories = remember(categories, selectedType) {
         val targetCategoryType = if (selectedType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
         categories.filter { it.type == targetCategoryType }
-    }
-
-    // Поиск по списку категорий
-    val displayedCategories = remember(filteredCategories, categorySearchQuery) {
-        if (categorySearchQuery.isBlank()) {
-            filteredCategories
-        } else {
-            val query = categorySearchQuery.trim().lowercase(Locale.getDefault())
-            filteredCategories.filter { it.name.lowercase(Locale.getDefault()).contains(query) }
-        }
     }
 
     // Проверка валидности ввода
@@ -268,9 +264,10 @@ fun AddTransactionDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
             ) {
-                // Переключатель типов операций (Расход / Доход / Перевод)
+                // 1. Переключатель типов операций (Расход / Доход / Перевод)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -298,7 +295,6 @@ fun AddTransactionDialog(
                         onClick = {
                             selectedType = TransactionType.TRANSFER
                             selectedCategory = null
-                            // Если кошельки совпадают, автоматически выбираем второй доступный
                             if (selectedToWallet?.id == selectedFromWallet?.id) {
                                 selectedToWallet = wallets.firstOrNull { it.id != selectedFromWallet?.id }
                                     ?: selectedToWallet
@@ -311,15 +307,7 @@ fun AddTransactionDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Дата и время операции
-                DateTimePickerField(
-                    selectedTimestamp = selectedDateMillis,
-                    onTimestampSelected = { selectedDateMillis = it }
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Поле ввода суммы с автоматическим фокусом при создании и типом клавиатуры Decimal
+                // 2. Поле ввода суммы (с фокусом и цифровой клавиатурой)
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
@@ -333,76 +321,80 @@ fun AddTransactionDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // ВЫБОР СЧЕТОВ:
-                // При ПЕРЕВОДЕ отображаются два поля («Откуда» и «Куда»)
+                // 3. Компактное расположение Кошельков и Категорий в одну строку Row
                 if (isTransfer) {
-                    // Кошелек списания («Откуда»)
-                    ExposedDropdownMenuBox(
-                        expanded = fromWalletExpanded,
-                        onExpandedChange = { fromWalletExpanded = !fromWalletExpanded }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = selectedFromWallet?.name ?: "Выберите счет списания",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Со счета (Откуда)") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fromWalletExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-
-                        ExposedDropdownMenu(
+                        // Кошелек списания («Откуда»)
+                        ExposedDropdownMenuBox(
                             expanded = fromWalletExpanded,
-                            onDismissRequest = { fromWalletExpanded = false }
+                            onExpandedChange = { fromWalletExpanded = !fromWalletExpanded },
+                            modifier = Modifier.weight(1f)
                         ) {
-                            wallets.forEach { wallet ->
-                                val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
-                                DropdownMenuItem(
-                                    text = { Text("${wallet.name} ($formattedBalance)") },
-                                    onClick = {
-                                        selectedFromWallet = wallet
-                                        fromWalletExpanded = false
-                                        if (selectedToWallet?.id == wallet.id) {
-                                            selectedToWallet = wallets.firstOrNull { it.id != wallet.id }
+                            OutlinedTextField(
+                                value = selectedFromWallet?.name ?: "Откуда",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Со счета") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fromWalletExpanded) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                            )
+
+                            ExposedDropdownMenu(
+                                expanded = fromWalletExpanded,
+                                onDismissRequest = { fromWalletExpanded = false }
+                            ) {
+                                wallets.forEach { wallet ->
+                                    val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
+                                    DropdownMenuItem(
+                                        text = { Text("${wallet.name} ($formattedBalance)") },
+                                        onClick = {
+                                            selectedFromWallet = wallet
+                                            fromWalletExpanded = false
+                                            if (selectedToWallet?.id == wallet.id) {
+                                                selectedToWallet = wallets.firstOrNull { it.id != wallet.id }
+                                            }
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Кошелек зачисления («Куда»)
-                    ExposedDropdownMenuBox(
-                        expanded = toWalletExpanded,
-                        onExpandedChange = { toWalletExpanded = !toWalletExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedToWallet?.name ?: "Выберите счет зачисления",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("На счет (Куда)") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = toWalletExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-
-                        ExposedDropdownMenu(
+                        // Кошелек зачисления («Куда»)
+                        ExposedDropdownMenuBox(
                             expanded = toWalletExpanded,
-                            onDismissRequest = { toWalletExpanded = false }
+                            onExpandedChange = { toWalletExpanded = !toWalletExpanded },
+                            modifier = Modifier.weight(1f)
                         ) {
-                            wallets.forEach { wallet ->
-                                val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
-                                DropdownMenuItem(
-                                    text = { Text("${wallet.name} ($formattedBalance)") },
-                                    onClick = {
-                                        selectedToWallet = wallet
-                                        toWalletExpanded = false
-                                    }
-                                )
+                            OutlinedTextField(
+                                value = selectedToWallet?.name ?: "Куда",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("На счет") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = toWalletExpanded) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                            )
+
+                            ExposedDropdownMenu(
+                                expanded = toWalletExpanded,
+                                onDismissRequest = { toWalletExpanded = false }
+                            ) {
+                                wallets.forEach { wallet ->
+                                    val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
+                                    DropdownMenuItem(
+                                        text = { Text("${wallet.name} ($formattedBalance)") },
+                                        onClick = {
+                                            selectedToWallet = wallet
+                                            toWalletExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -410,159 +402,97 @@ fun AddTransactionDialog(
                     if (selectedFromWallet != null && selectedToWallet != null && selectedFromWallet?.id == selectedToWallet?.id) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Счет списания и счет зачисления должны отличаться",
+                            text = "Счета списания и зачисления должны отличаться",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                 } else {
-                    // При обычном ДОХОДЕ или РАСХОДЕ отображается один счет
                     val isIncome = selectedType == TransactionType.INCOME
                     val currentWallet = if (isIncome) (selectedToWallet ?: selectedFromWallet) else selectedFromWallet
 
-                    ExposedDropdownMenuBox(
-                        expanded = singleWalletExpanded,
-                        onExpandedChange = { singleWalletExpanded = !singleWalletExpanded }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = currentWallet?.name ?: "Выберите кошелек",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(if (isIncome) "На счет" else "Со счета") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = singleWalletExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-
-                        ExposedDropdownMenu(
+                        // Кошелек
+                        ExposedDropdownMenuBox(
                             expanded = singleWalletExpanded,
-                            onDismissRequest = { singleWalletExpanded = false }
+                            onExpandedChange = { singleWalletExpanded = !singleWalletExpanded },
+                            modifier = Modifier.weight(1f)
                         ) {
-                            wallets.forEach { wallet ->
-                                val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
-                                DropdownMenuItem(
-                                    text = { Text("${wallet.name} ($formattedBalance)") },
-                                    onClick = {
-                                        if (isIncome) {
-                                            selectedToWallet = wallet
-                                        } else {
-                                            selectedFromWallet = wallet
-                                        }
-                                        singleWalletExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Выбор категории со строкой поиска
-                    ExposedDropdownMenuBox(
-                        expanded = categoryExpanded,
-                        onExpandedChange = { categoryExpanded = !categoryExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = selectedCategory?.name ?: "Выберите категорию",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Категория") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-
-                        ExposedDropdownMenu(
-                            expanded = categoryExpanded,
-                            onDismissRequest = {
-                                categoryExpanded = false
-                                categorySearchQuery = ""
-                            }
-                        ) {
-                            // Инпут мгновенного поиска категории по названию
                             OutlinedTextField(
-                                value = categorySearchQuery,
-                                onValueChange = { categorySearchQuery = it },
-                                placeholder = { Text("Поиск категории...", style = MaterialTheme.typography.bodySmall) },
-                                singleLine = true,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (categorySearchQuery.isNotBlank()) {
-                                        IconButton(onClick = { categorySearchQuery = "" }) {
-                                            Icon(
-                                                imageVector = Icons.Default.Clear,
-                                                contentDescription = "Очистить",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                },
+                                value = currentWallet?.name ?: "Кошелек",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(if (isIncome) "На счет" else "Со счета") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = singleWalletExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .menuAnchor()
                             )
 
-                            if (displayedCategories.isEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text("Категории не найдены", style = MaterialTheme.typography.bodySmall) },
-                                    onClick = {}
-                                )
-                            } else {
-                                displayedCategories.forEach { category ->
+                            ExposedDropdownMenu(
+                                expanded = singleWalletExpanded,
+                                onDismissRequest = { singleWalletExpanded = false }
+                            ) {
+                                wallets.forEach { wallet ->
+                                    val formattedBalance = String.format(Locale.getDefault(), "%,.2f %s", wallet.balance, CurrencyFormatter.getSymbol(wallet.currency))
                                     DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Surface(
-                                                    modifier = Modifier.size(16.dp),
-                                                    shape = CircleShape,
-                                                    color = parseColorHex(category.color)
-                                                ) {}
-                                                Spacer(modifier = Modifier.height(8.dp))
-                                                Text(text = category.name, modifier = Modifier.padding(start = 8.dp))
-                                            }
-                                        },
+                                        text = { Text("${wallet.name} ($formattedBalance)") },
                                         onClick = {
-                                            selectedCategory = category
-                                            categoryExpanded = false
-                                            categorySearchQuery = ""
+                                            if (isIncome) {
+                                                selectedToWallet = wallet
+                                            } else {
+                                                selectedFromWallet = wallet
+                                            }
+                                            singleWalletExpanded = false
                                         }
                                     )
                                 }
                             }
                         }
+
+                        // Категория
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showCategorySelectDialog = true }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedCategory?.name ?: "Категория",
+                                onValueChange = {},
+                                readOnly = true,
+                                enabled = false,
+                                label = { Text("Категория") },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Выбрать категорию"
+                                    )
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                                    disabledBorderColor = MaterialTheme.colorScheme.outline,
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Поле комментария
-                OutlinedTextField(
-                    value = comment,
-                    onValueChange = { comment = it },
-                    label = { Text("Комментарий (необязательно)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // РАЗДЕЛ ТЕГОВ
+                // 4. РАЗДЕЛ ТЕГОВ (поднят сразу под Кошелек / Категорию!)
                 Text(
                     text = "Теги",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                // Компактное поле поиска/создания тега с кнопкой очистки и кнопкой добавления
                 OutlinedTextField(
                     value = tagSearchQuery,
                     onValueChange = { tagSearchQuery = it },
@@ -581,7 +511,6 @@ fun AddTransactionDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(0.dp)
                             ) {
-                                // Кнопка очистки текста тега
                                 IconButton(
                                     onClick = { tagSearchQuery = "" },
                                     modifier = Modifier.size(36.dp)
@@ -594,7 +523,6 @@ fun AddTransactionDialog(
                                     )
                                 }
 
-                                // Кнопка добавления/создания тега
                                 IconButton(
                                     onClick = {
                                         val cleanQuery = tagSearchQuery.trim().removePrefix("#")
@@ -626,7 +554,7 @@ fun AddTransactionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 if (displayedTags.isNotEmpty()) {
                     FlowRow(
@@ -658,6 +586,24 @@ fun AddTransactionDialog(
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 5. ДАТА/ВРЕМЯ И КОММЕНТАРИЙ (опущены в самый низ)
+                DateTimePickerField(
+                    selectedTimestamp = selectedDateMillis,
+                    onTimestampSelected = { selectedDateMillis = it }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it },
+                    label = { Text("Комментарий (необязательно)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -717,6 +663,128 @@ fun AddTransactionDialog(
                 Text(if (resolvedIsEditing && !isDuplicating) "Сохранить" else "Создать")
             }
         },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        }
+    )
+
+    // Отдельный диалог выбора категории с поиском и клавиатурой
+    if (showCategorySelectDialog) {
+        CategorySelectionDialog(
+            categories = filteredCategories,
+            onCategorySelected = { selectedCategory = it },
+            onDismiss = { showCategorySelectDialog = false }
+        )
+    }
+}
+
+/**
+ * Отдельный диалог выбора категории с поиском и автоматическим вызовом клавиатуры.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CategorySelectionDialog(
+    categories: List<CategoryEntity>,
+    onCategorySelected: (CategoryEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    val filtered = remember(categories, searchQuery) {
+        if (searchQuery.isBlank()) {
+            categories
+        } else {
+            val q = searchQuery.trim().lowercase(Locale.getDefault())
+            categories.filter { it.name.lowercase(Locale.getDefault()).contains(q) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(100)
+        runCatching { searchFocusRequester.requestFocus() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Выбор категории") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Поле поиска категории с кнопкой очистки и фокусом
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Поиск категории...") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Очистить",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (filtered.isEmpty()) {
+                    Text(
+                        text = "Категории не найдены",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filtered, key = { it.id }) { category ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onCategorySelected(category)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(18.dp),
+                                    shape = CircleShape,
+                                    color = parseColorHex(category.color)
+                                ) {}
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = category.name,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Отмена")
