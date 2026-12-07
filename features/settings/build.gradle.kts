@@ -27,6 +27,9 @@ dependencies {
     implementation(project(":core:preferences"))
     implementation(project(":core:network"))
     implementation(project(":core:database"))
+    implementation(project(":features:auth"))
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation("androidx.biometric:biometric-ktx:1.2.0-alpha05")
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

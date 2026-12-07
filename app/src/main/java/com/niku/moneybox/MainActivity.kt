@@ -206,9 +206,10 @@ class MainActivity : FragmentActivity() {
                             navController = navController,
                             startDestination = "auth"
                         ) {
-                            // Экран 1: Аутентификация по биометрии (:features:auth)
+                            // Экран 1: Аутентификация и защита (:features:auth)
                             composable("auth") {
                                 AuthScreen(
+                                    appPreferences = appPreferences,
                                     onAuthSuccess = {
                                         navController.navigate("wallets") {
                                             popUpTo("auth") {

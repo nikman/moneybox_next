@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel для экрана Настроек приложения.
+ * ViewModel для экрана Настроек приложения с поддержкой управления системой безопасности.
  */
 class SettingsViewModel(
     private val appPreferences: AppPreferences,
@@ -27,6 +27,40 @@ class SettingsViewModel(
 
     val defaultCurrency: StateFlow<String> = appPreferences.defaultCurrency
     val themeMode: StateFlow<AppThemeMode> = appPreferences.themeMode
+
+    // ПОТОКИ СОСТОЯНИЯ БЕЗОПАСНОСТИ:
+    val pinHash: StateFlow<String?> = appPreferences.pinHash
+    val isBiometricEnabled: StateFlow<Boolean> = appPreferences.isBiometricEnabled
+    val isSecuritySetupCompleted: StateFlow<Boolean> = appPreferences.isSecuritySetupCompleted
+
+    /**
+     * Сохранить новый 4-значный PIN-код.
+     */
+    fun setPinCode(pin: String) {
+        appPreferences.setPinCode(pin)
+        appPreferences.completeSecuritySetup()
+    }
+
+    /**
+     * Сверить введенный PIN-код с сохраненным в настройках.
+     */
+    fun verifyPinCode(pin: String): Boolean {
+        return appPreferences.verifyPinCode(pin)
+    }
+
+    /**
+     * Снять защиту приложения (отключает PIN-код и биометрию).
+     */
+    fun disableSecurity() {
+        appPreferences.disableSecurity()
+    }
+
+    /**
+     * Включить или выключить биометрическую аутентификацию.
+     */
+    fun setBiometricEnabled(enabled: Boolean) {
+        appPreferences.setBiometricEnabled(enabled)
+    }
 
     /**
      * Сменить тему оформления приложения.
